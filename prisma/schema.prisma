@@ -1,0 +1,208 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ================= ENUMS =================
+
+enum Role {
+  ADMIN
+  PLANEJAMENTO
+  PREFEITO
+  SECRETARIO
+}
+
+enum StatusAcao {
+  NAO_INICIADA @map("Não iniciada")
+  EM_ANDAMENTO @map("Em andamento")
+  CONCLUIDA    @map("Concluída")
+  ATRASADA     @map("Atrasada")
+}
+
+enum TipoAlerta {
+  URGENTE     @map("Urgente")
+  PRAZO       @map("Prazo")
+  INFORMATIVO @map("Informativo")
+  ATRASO      @map("Atraso")
+}
+
+enum StatusAlerta {
+  PENDENTE  @map("pendente")
+  LIDO      @map("lido")
+  RESOLVIDO @map("resolvido")
+}
+
+enum TipoEvento {
+  CRIACAO           @map("criacao")
+  ATUALIZACAO       @map("atualizacao")
+  STATUS_MUDANCA    @map("status_mudanca")
+  PROGRESSO_MUDANCA @map("progresso_mudanca")
+  COMENTARIO        @map("comentario")
+}
+
+// ================= MODELS =================
+
+model Usuario {
+  id        Int    @id @default(autoincrement())
+  nome      String @db.VarChar(255)
+  email     String @unique @db.VarChar(320)
+  senhaHash String @map("senha_hash") @db.VarChar(255)
+  role      Role   @default(SECRETARIO)
+
+  fotoPerfil String? @map("foto_perfil")
+
+  resetToken        String?   @map("reset_token")
+  resetTokenExpires DateTime? @map("reset_token_expires")
+
+  ativo        Boolean   @default(true)
+  criadoEm     DateTime  @default(now()) @map("criado_em")
+  atualizadoEm DateTime  @updatedAt @map("atualizado_em")
+  ultimoAcesso DateTime? @map("ultimo_acesso")
+
+  // Relacionamentos
+  secretariaId Int?        @map("secretaria_id")
+  secretaria   Secretaria? @relation(fields: [secretariaId], references: [id])
+  acoes        Acao[]
+  alertas      Alerta[]
+  eventos      Evento[]
+  relatorios   Relatorio[]
+
+  @@map("users")
+}
+
+model Secretaria {
+  id           Int      @id @default(autoincrement())
+  nome         String   @unique @db.VarChar(255)
+  sigla        String?  @unique @db.VarChar(10)
+  descricao    String?  @db.Text
+  criadoEm     DateTime @default(now()) @map("criado_em")
+  atualizadoEm DateTime @updatedAt @map("atualizado_em")
+
+  usuarios Usuario[]
+  acoes    Acao[]
+
+  @@map("secretarias")
+}
+
+model Eixo {
+  id           Int      @id @default(autoincrement())
+  nome         String   @unique @db.VarChar(255)
+  descricao    String?  @db.Text
+  criadoEm     DateTime @default(now()) @map("criado_em")
+  atualizadoEm DateTime @updatedAt @map("atualizado_em")
+
+  acoes Acao[]
+
+  @@map("eixos")
+}
+
+model ODS {
+  id           Int      @id @default(autoincrement())
+  codigo       String   @unique @db.VarChar(10)
+  nome         String   @db.VarChar(255)
+  descricao    String?  @db.Text
+  criadoEm     DateTime @default(now()) @map("criado_em")
+  atualizadoEm DateTime @updatedAt @map("atualizado_em")
+
+  acoes Acao[]
+
+  @@map("ods")
+}
+
+model Acao {
+  id               Int        @id @default(autoincrement())
+  titulo           String     @db.VarChar(255)
+  descricao        String?    @db.Text
+  status           StatusAcao @default(NAO_INICIADA)
+  prazo            DateTime?  @db.Date
+  progresso        Int        @default(0)
+  metaQuantitativa String?    @map("meta_quantitativa") @db.VarChar(255)
+  indicador        String?    @db.VarChar(255)
+  criadoEm         DateTime   @default(now()) @map("criado_em")
+  atualizadoEm     DateTime   @updatedAt @map("atualizado_em")
+
+  // Relacionamentos para sub-ações
+  acaoPaiId Int?   @map("acao_pai_id")
+  acaoPai   Acao?  @relation("AcaoSubAcoes", fields: [acaoPaiId], references: [id], onDelete: Cascade)
+  subAcoes  Acao[] @relation("AcaoSubAcoes")
+  // =================================================
+
+  // Relacionamentos
+  secretariaId  Int        @map("secretaria_id")
+  secretaria    Secretaria @relation(fields: [secretariaId], references: [id])
+  eixoId        Int        @map("eixo_id")
+  eixo          Eixo       @relation(fields: [eixoId], references: [id])
+  odsId         Int        @map("ods_id")
+  ods           ODS        @relation(fields: [odsId], references: [id])
+  responsavelId Int?       @map("responsavel_id")
+  responsavel   Usuario?   @relation(fields: [responsavelId], references: [id])
+
+  alertas Alerta[]
+  eventos Evento[]
+
+  @@map("acoes")
+}
+
+model Alerta {
+  id           Int          @id @default(autoincrement())
+  mensagem     String       @db.Text
+  tipo         TipoAlerta
+  status       StatusAlerta @default(PENDENTE)
+  dataAlerta   DateTime     @default(now()) @map("data_alerta")
+  criadoEm     DateTime     @default(now()) @map("criado_em")
+  atualizadoEm DateTime     @updatedAt @map("atualizado_em")
+
+  // Relacionamentos
+  acaoId    Int?    @map("acao_id")
+  acao      Acao?   @relation(fields: [acaoId], references: [id])
+  usuarioId Int     @map("usuario_id")
+  usuario   Usuario @relation(fields: [usuarioId], references: [id])
+
+  @@map("alertas")
+}
+
+model Evento {
+  id           Int        @id @default(autoincrement())
+  tipo         TipoEvento
+  descricao    String?    @db.Text
+  dadosAntigos String?    @map("dados_antigos") @db.Text
+  dadosNovos   String?    @map("dados_novos") @db.Text
+  criadoEm     DateTime   @default(now()) @map("criado_em")
+
+  // Relacionamentos
+  acaoId    Int     @map("acao_id")
+  acao      Acao    @relation(fields: [acaoId], references: [id], onDelete: Cascade)
+  usuarioId Int     @map("usuario_id")
+  usuario   Usuario @relation(fields: [usuarioId], references: [id])
+
+  @@map("eventos")
+}
+
+model Relatorio {
+  id          Int      @id @default(autoincrement())
+  nome        String
+  formato     String
+  tamanho     String
+  dataGeracao DateTime @default(now())
+
+  geradoPorId Int
+  geradoPor   Usuario @relation(fields: [geradoPorId], references: [id])
+
+  @@map("relatorios")
+}
+
+model Configuracao {
+  id                     Int     @id @default(1)
+  diasAviso              Int     @default(7) @map("dias_aviso")
+  recorrencia            String  @default("Diariamente")
+  notificarSistema       Boolean @default(true) @map("notificar_sistema")
+  notificarEmailResp     Boolean @default(true) @map("notificar_email_resp")
+  notificarEmailPrefeito Boolean @default(false) @map("notificar_email_prefeito")
+
+  @@map("configuracoes")
+}
